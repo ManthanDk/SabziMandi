@@ -25,6 +25,8 @@ def load_env(path=Path(__file__).with_name(".env")):
 load_env()
 # "Variety-wise Daily Market Prices Data of Commodity" (Agmarknet)
 API = "https://api.data.gov.in/resource/35985678-0d79-46b4-9ed6-6f13308a1d24"
+# "Current Daily Price of Various Commodities from Various Markets": who is reporting now
+CURRENT = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
 
 
 def to_daily(frame):
@@ -33,11 +35,29 @@ def to_daily(frame):
     return by_day.asfreq("D").interpolate()
 
 
-def from_api(commodity, market, key, today=None):
-    query = {"api-key": key, "format": "json", "limit": 500, "sort[Arrival_Date]": "desc",
-             "filters[Commodity]": commodity, "filters[Market]": market}
-    with urlopen(f"{API}?{urlencode(query)}", timeout=15) as response:
-        return parse(json.load(response)["records"], today or pd.Timestamp.today())
+def fetch(resource, query):
+    with urlopen(f"{resource}?{urlencode(query)}", timeout=15) as response:
+        return json.load(response)["records"]
+
+
+def from_api(commodity, state, district, market, key, today=None):
+    query = {"api-key": key, "format": "json", "limit": 500, "sort[Arrival_Date]": "desc", "filters[Commodity]": commodity,
+             "filters[State]": state, "filters[District]": district, "filters[Market]": market}
+    return parse(fetch(API, query), today or pd.Timestamp.today())
+
+
+def catalogue_from_api(key):
+    """Every (commodity, state, district, mandi) reporting now, read a page at a time."""
+    found, offset = set(), 0
+    while offset < 100000:  # a page shorter than the limit is not the end: the server may cap it
+        records = fetch(CURRENT, {"api-key": key, "format": "json", "limit": 1000, "offset": offset})
+        if not records:
+            break
+        found |= {(r["commodity"], r["state"], r["district"], r["market"]) for r in records}
+        offset += len(records)
+    if not found:
+        raise ValueError("nothing listed")
+    return sorted(found)
 
 
 def parse(records, today):
@@ -51,22 +71,41 @@ def parse(records, today):
     return series
 
 
-down_until = 0.0  # one dead server must not cost 15s for each of the 20 vegetable and mandi pairs
+down_until = 0.0  # one dead server must not cost 15s on every request
 
 
-def load(commodity, market):
-    """Returns (daily prices, True if they are real data.gov.in prices)."""
+def ask(call, *args):
+    """call(*args, key), or None if there is no key or data.gov.in is in trouble."""
     global down_until
     key = os.environ.get("DATA_GOV_IN_API_KEY")
-    if key and time.monotonic() >= down_until:
-        try:
-            return from_api(commodity, market, key), True
-        except Exception as error:  # any API trouble means the sample file, never a crash
-            if isinstance(error, (TimeoutError, URLError)):
-                down_until = time.monotonic() + 600
-            print(f"data.gov.in failed, using sample: {type(error).__name__}")  # not the URL: it holds the key
+    if not key or time.monotonic() < down_until:
+        return None
+    try:
+        return call(*args, key)
+    except Exception as error:  # any API trouble means the sample file, never a crash
+        if isinstance(error, (TimeoutError, URLError)):
+            down_until = time.monotonic() + 600
+        print(f"data.gov.in failed: {type(error).__name__}")  # not the URL: it holds the key
+        return None
+
+
+def catalogue():
+    """Returns ((commodity, state, district, mandi) list, True if it came from data.gov.in)."""
+    found = ask(catalogue_from_api)
+    if found:
+        return found, True
+    rows = pd.read_csv(SAMPLE)[["commodity", "state", "district", "market"]].drop_duplicates()
+    return sorted(rows.itertuples(index=False, name=None)), False
+
+
+def load(commodity, state, district, market):
+    """Returns (daily prices or None if there are none for this mandi, True if they are real)."""
+    series = ask(from_api, commodity, state, district, market)
+    if series is not None:
+        return series, True
     frame = pd.read_csv(SAMPLE, parse_dates=["arrival_date"])
-    return to_daily(frame[(frame["commodity"] == commodity) & (frame["market"] == market)]), False
+    wanted = (frame["commodity"] == commodity) & (frame["state"] == state) & (frame["district"] == district) & (frame["market"] == market)
+    return (to_daily(frame[wanted]), False) if wanted.any() else (None, False)
 
 
 def features(series):

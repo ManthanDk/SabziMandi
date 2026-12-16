@@ -28,15 +28,23 @@ for bad in (records[:10], []):
     except (ValueError, KeyError):
         pass
 
-for veg in ("Onion", "Tomato", "Potato", "Cauliflower", "Brinjal"):
-    for market in ("Lasalgaon", "Pune", "Nashik", "Azadpur"):
-        series, live = prices.load(veg, market)
-        result = prices.forecast(series)
-        assert not live and len(series) == 240 and 300 < result["price"] < 8000, (veg, market, result)
+listed, live = prices.catalogue()
+vegetables = {row[0] for row in listed}
+assert not live and len(vegetables) == 9 and {"Nagpur", "Wardha"} <= {row[3] for row in listed}
+for row in listed:
+    series, live = prices.load(*row)
+    result = prices.forecast(series)
+    assert not live and len(series) == 240 and 300 < result["price"] < 12000, (row, result)
+assert prices.load("Onion", "Kerala", "Nowhere", "Nowhere") == (None, False)  # never another mandi's prices
+page = {"commodity": "Onion", "state": "B", "district": "d", "market": "m"}
+pages = [[page] * 2, [{**page, "commodity": "Okra"}], []]
+real_fetch, prices.fetch = prices.fetch, lambda resource, query: pages.pop(0)
+assert prices.catalogue_from_api("k") == [("Okra", "B", "d", "m"), ("Onion", "B", "d", "m")] and not pages  # every page
+prices.fetch = real_fetch
 assert prices.money(1780, 10) == 17800
-assert {"hero", "Onion", "Tomato", "Potato", "Cauliflower", "Brinjal"} == set(PHOTOS)
+assert {"hero"} | vegetables - {"Methi(Leaves)"} == set(PHOTOS)
 assert all(url.split("/")[2].endswith(".wikimedia.org") and licence for url, _, licence, _ in PHOTOS.values())
-assert "gradient" not in style.css(["Onion"])
+assert "gradient" not in style.css()
 calls = []
 
 
@@ -47,5 +55,5 @@ def timeout(*args):
 
 prices.from_api = timeout
 os.environ["DATA_GOV_IN_API_KEY"] = "test"
-assert [prices.load("Onion", m)[1] for m in ("Pune", "Nashik")] == [False, False] and len(calls) == 1
+assert [prices.load("Onion", "Maharashtra", d, d)[1] for d in ("Pune", "Nashik")] == [False, False] and len(calls) == 1
 print("All checks passed.")

@@ -12,4 +12,10 @@ PHOTOS = {
              'Rjcastillo', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/wiki/File:Brassica_oleracea_var._botrytis_(Coliflor).jpg'),
     'Brinjal': ('https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Brinjals_for_sale_at_a_market_in_West_Bengal.jpg/500px-Brinjals_for_sale_at_a_market_in_West_Bengal.jpg',
              'Billjones94', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/wiki/File:Brinjals_for_sale_at_a_market_in_West_Bengal.jpg'),
+    'Cabbage': ('https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Cabbage_at_monday_market.jpg/500px-Cabbage_at_monday_market.jpg',
+             'Dorcas Atule', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/wiki/File:Cabbage_at_monday_market.jpg'),
+    'Bhindi(Ladies Finger)': ('https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Fresh_Okra_vegetable.jpg/500px-Fresh_Okra_vegetable.jpg',
+             'Iwai-Dialax', 'CC BY 4.0', 'https://commons.wikimedia.org/wiki/File:Fresh_Okra_vegetable.jpg'),
+    'Green Chilli': ('https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Green_chillies.jpg/500px-Green_chillies.jpg',
+             'Rajesh Dangi', 'CC BY 2.5', 'https://commons.wikimedia.org/wiki/File:Green_chillies.jpg'),
 }

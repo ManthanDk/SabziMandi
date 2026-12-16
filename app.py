@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from html import escape
 from urllib.parse import quote
 
 import altair as alt
@@ -11,28 +12,38 @@ from photos import PHOTOS
 
 st.set_page_config(page_title="SabziMandi: sell today or wait?", page_icon="🧅", layout="wide")
 
-VEGETABLES = {"Onion": ("प्याज़", "कांदा"), "Tomato": ("टमाटर", "टोमॅटो"), "Potato": ("आलू", "बटाटा"),
-              "Cauliflower": ("फूलगोभी", "फ्लॉवर"), "Brinjal": ("बैंगन", "वांगी")}
-MARKETS = ["Lasalgaon", "Pune", "Nashik", "Azadpur"]
-PLACE = {"Azadpur": "Azadpur (Delhi)"}  # far from the other three
+# Vegetables we have Hindi and Marathi names for. Keys are spelt as data.gov.in spells them.
+VEGETABLES = {"Onion": ("प्याज़", "कांदा"), "Tomato": ("टमाटर", "टोमॅटो"), "Potato": ("आलू", "बटाटा"), "Brinjal": ("बैंगन", "वांगी"),
+              "Cabbage": ("पत्ता गोभी", "कोबी"), "Cauliflower": ("फूलगोभी", "फ्लॉवर"),
+              "Bhindi(Ladies Finger)": ("भिंडी", "भेंडी"), "Green Chilli": ("हरी मिर्च", "हिरवी मिरची"), "Methi(Leaves)": ("मेथी", "मेथी")}
 WORDS = {
     "hi": {"hello": ("सुप्रभात", "नमस्ते", "शुभ संध्या", "शुभ रात्रि"), "ask": "आज बेचें या कल?", "today": "आज का भाव", "next": "कल का अनुमान",
            "how": "कितना माल बेचना है? (क्विंटल)", "slip": "मंडी पर्ची", "sell_today": "आज बेचें तो", "sell_next": "कल बेचें तो (अनुमान)",
-           "more": "रुकने पर ज़्यादा", "less": "रुकने पर कम", "spoil": "माल खराब होना और भाड़ा इसमें शामिल नहीं।", "sample": "नमूना भाव, असली नहीं",
-           "best": "{m} मंडी में कल ₹{d} प्रति किलो ज़्यादा", "here": "कल का सबसे अच्छा भाव यहीं है", "tap": "सभी मंडियाँ देखने के लिए दबाएँ",
-           "far": "अनुमानित भाव। गाड़ी भाड़ा अलग है, दूर की मंडी महँगी पड़ सकती है।", "send": "WhatsApp पर भेजें", "chart": "पिछले 60 दिन"},
+           "more": "रुकने पर ज़्यादा", "less": "रुकने पर कम", "spoil": "माल खराब होना और भाड़ा इसमें शामिल नहीं।", "sample": "नमूना भाव, असली नहीं", "send": "WhatsApp पर भेजें", "chart": "पिछले 60 दिन",
+           "veg": "सब्ज़ी", "state": "राज्य", "district": "ज़िला", "mandi": "मंडी", "none": "इस मंडी में इसके भाव अभी उपलब्ध नहीं हैं। दूसरा चुनें।"},
     "mr": {"hello": ("शुभ सकाळ", "नमस्कार", "शुभ संध्याकाळ", "शुभ रात्री"), "ask": "आज विकावे की उद्या?", "today": "आजचा भाव", "next": "उद्याचा अंदाज",
            "how": "किती माल विकायचा आहे? (क्विंटल)", "slip": "मंडी पावती", "sell_today": "आज विकल्यास", "sell_next": "उद्या विकल्यास (अंदाज)",
-           "more": "थांबल्यास जास्त", "less": "थांबल्यास कमी", "spoil": "माल खराब होणे आणि भाडे यात धरलेले नाही.", "sample": "नमुना भाव, खरे नाहीत",
-           "best": "{m} बाजारात उद्या ₹{d} प्रति किलो जास्त", "here": "उद्याचा सर्वात चांगला भाव इथेच आहे", "tap": "सर्व बाजार पाहण्यासाठी दाबा",
-           "far": "अंदाजे भाव. गाडी भाडे वेगळे, लांबचा बाजार महागात पडू शकतो.", "send": "WhatsApp वर पाठवा", "chart": "मागील ६० दिवस"},
+           "more": "थांबल्यास जास्त", "less": "थांबल्यास कमी", "spoil": "माल खराब होणे आणि भाडे यात धरलेले नाही.", "sample": "नमुना भाव, खरे नाहीत", "send": "WhatsApp वर पाठवा", "chart": "मागील ६० दिवस",
+           "veg": "भाजी", "state": "राज्य", "district": "जिल्हा", "mandi": "बाजार समिती", "none": "या बाजारात याचे भाव सध्या उपलब्ध नाहीत. दुसरा पर्याय निवडा."},
 }
 
 
 @st.cache_data(ttl=3600)
-def look_up(commodity, mandi):
-    series, live = prices.load(commodity, mandi)
-    return series, live, prices.forecast(series)
+def catalogue():
+    return prices.catalogue()
+
+
+@st.cache_data(ttl=600)
+def look_up(commodity, state, district, mandi):
+    series, live = prices.load(commodity, state, district, mandi)
+    return series, live, None if series is None else prices.forecast(series)
+
+
+def pick(column, label, options, key, preferred, **kwargs):
+    """A searchable dropdown that keeps the choice when the list around it changes."""
+    if st.session_state.get(key) not in options:
+        st.session_state[key] = preferred if preferred in options else options[0]
+    return column.selectbox(label, options, key=key, **kwargs)
 
 
 def way(today, tomorrow):
@@ -40,31 +51,57 @@ def way(today, tomorrow):
     return ("▲", "up") if tomorrow >= today else ("▼", "down")
 
 
-st.html(style.css(list(VEGETABLES)))
+st.html(style.css())
 top = st.container()  # hero and ticker need the choices below
 language = st.segmented_control("Language", ["hi", "mr"], default="hi", required=True, key="lang", label_visibility="collapsed",
                                 format_func={"hi": "हिन्दी", "mr": "मराठी"}.get)
 words, name = WORDS[language], 0 if language == "hi" else 1
-vegetable = st.segmented_control("Vegetable", list(VEGETABLES), default="Onion", required=True, key="veg",
-                                 label_visibility="collapsed", width="stretch", format_func=lambda v: VEGETABLES[v][name])
-market = st.segmented_control("Mandi", MARKETS, default="Nashik", required=True, key="mandi",
-                              label_visibility="collapsed", width="stretch")
 
-series, live, result = look_up(vegetable, market)
-today, tomorrow = float(series.iloc[-1]), result["price"]
-last_day, next_day = series.index[-1], series.index[-1] + pd.Timedelta(days=1)
+
+def called(commodity):
+    """Its Hindi or Marathi name if we know it, else data.gov.in's own."""
+    return VEGETABLES[commodity][name] if commodity in VEGETABLES else commodity
+
+
+def option(commodity):
+    """Both names, so typing "methi" finds मेथी."""
+    english = "Okra, " + commodity if commodity.startswith("Bhindi") else commodity
+    return f"{VEGETABLES[commodity][name]} · {english}" if commodity in VEGETABLES else english
+
+
+listed = catalogue()[0]
+vegetable = pick(st, words["veg"], sorted({row[0] for row in listed}), "veg", "Onion", format_func=option)
+places = [row[1:] for row in listed if row[0] == vegetable]
+first, second, third = st.columns(3)
+state = pick(first, words["state"], sorted({p[0] for p in places}), "state", "Maharashtra")
+district = pick(second, words["district"], sorted({p[1] for p in places if p[0] == state}), "district", "Nashik")
+market = pick(third, words["mandi"], sorted({p[2] for p in places if p[:2] == (state, district)}), "market", "Nashik")
+
+series, live, result = look_up(vegetable, state, district, market)
 
 hour = datetime.now(timezone(timedelta(hours=5, minutes=30))).hour
 part = 3 if hour < 5 or hour >= 20 else 0 if hour < 12 else 1 if hour < 17 else 2
 ticks = ""
+traded = {row[0] for row in listed if row[1:] == (state, district, market)}
 for veg in VEGETABLES:
-    s, _, r = look_up(veg, market)
+    if veg not in traded:
+        continue
+    s, _, r = look_up(veg, state, district, market)
+    if s is None:
+        continue
     arrow, tone = way(s.iloc[-1], r["price"])
-    ticks += f'<span>{VEGETABLES[veg][name]} ₹{s.iloc[-1] / 100:.2f} <em class="{tone}">{arrow} {abs(r["price"] / s.iloc[-1] - 1):.1%}</em></span>'
+    ticks += f'<span>{called(veg)} ₹{s.iloc[-1] / 100:.2f} <em class="{tone}">{arrow} {abs(r["price"] / s.iloc[-1] - 1):.1%}</em></span>'
+ticker = f'<div class="ticker" aria-label="Prices at {escape(market)}"><div>{ticks}</div><div aria-hidden="true">{ticks}</div></div>' if ticks else ""
 top.html(f"""<div class="hero"><div class="photo"><img src="{PHOTOS['hero'][0]}" alt="A vegetable seller with baskets of tomatoes and gourds"
     style="filter: brightness({(1, 1, .92, .8)[part]})"></div>
   <div class="plate" lang="{language}"><h1>Sabzi<b>Mandi</b></h1><p>{words['hello'][part]} · {words['ask']}</p></div></div>
-<div class="ticker" aria-label="Prices at {market}"><div>{ticks}</div><div aria-hidden="true">{ticks}</div></div>""")
+{ticker}""")
+
+if series is None:
+    st.info(words["none"])
+    st.stop()
+today, tomorrow = float(series.iloc[-1]), result["price"]
+last_day, next_day = series.index[-1], series.index[-1] + pd.Timedelta(days=1)
 
 if not live:
     st.warning("Sample prices, made up for this demo. Do not sell or buy on them.", icon="⚠️")
@@ -78,9 +115,16 @@ if miss >= result["naive_miss"]:
 if verdict != "same" and abs(move) < miss:
     note += " This move is smaller than the usual miss, so it could easily go the other way."
 
+st.html("""<div class="guess" role="note">
+<p lang="en">This is only a guess based on government mandi price data. Prices can change. Check your local mandi before you sell.</p>
+<p lang="hi">यह सरकारी मंडी भाव के आँकड़ों पर आधारित सिर्फ़ एक अनुमान है। भाव बदल सकते हैं। बेचने से पहले अपनी स्थानीय मंडी में भाव पता करें।</p>
+<p lang="mr">हा सरकारी बाजारभावाच्या आकडेवारीवर आधारित फक्त एक अंदाज आहे. भाव बदलू शकतात. विकण्यापूर्वी तुमच्या स्थानिक बाजार समितीत भाव तपासा.</p>
+</div>""")
+
+photo = f'<img src="{PHOTOS[vegetable][0]}" alt="">' if vegetable in PHOTOS else ""
 left, right = st.columns(2, gap="medium")
 with left:
-    st.html(f"""<div class="answer"><div class="tip {verdict}" lang="{language}">{prices.TIPS[verdict][language]}</div>
+    st.html(f"""<div class="answer"><div class="tip {verdict}" lang="{language}">{photo}{prices.TIPS[verdict][language]}</div>
       <div class="rates"><div>{words['today']}<b>₹{today / 100:.2f}</b>{last_day:%d %b} · kg</div>
         <span class="arrow {tone}">{arrow}</span>
         <div>{words['next']}<b class="{tone}">₹{tomorrow / 100:.2f}</b>{next_day:%d %b} · {move / today:+.1%}</div></div>
@@ -89,20 +133,13 @@ with left:
     now, later = prices.money(today, quintals), prices.money(tomorrow, quintals)
     gain = later - now
     st.html(f"""<div class="slip" lang="{language}">
-      <header><span>{words['slip']}</span><span>{VEGETABLES[vegetable][name]} · {market} · {quintals} qtl</span></header>
+      <header><span>{words['slip']}</span><span>{escape(called(vegetable))} · {escape(market)} · {quintals} qtl</span></header>
       <div class="row"><span>{words['sell_today']}</span><b>₹{now:,}</b></div>
       <div class="row"><span>{words['sell_next']}</span><b>₹{later:,}</b></div>
       <div class="row diff {'up' if gain >= 0 else 'down'}"><span>{words['more' if gain >= 0 else 'less']}</span><b>{'+' if gain >= 0 else '−'}₹{abs(gain):,}</b></div>
       <small>{words['spoil']}{'' if live else ' · ' + words['sample']}</small></div>""")
 
 with right:
-    board = sorted(((look_up(vegetable, m)[2]["price"], m) for m in MARKETS), reverse=True)
-    best_price, best = board[0]
-    headline = words["here"] if best == market else words["best"].format(m=best, d=f"{(best_price - tomorrow) / 100:.2f}")
-    rows = "".join(f'<div class="m{" top" if m == best else ""}"><div><span>{PLACE.get(m, m)}</span><span>₹{p / 100:.2f}/kg</span></div>'
-                   f'<i style="width:{p / best_price:.0%}"></i></div>' for p, m in board)
-    st.html(f'<details class="mandis" lang="{language}"><summary>{headline}<span>{words["tap"]}</span></summary>{rows}<small>{words["far"]}</small></details>')
-
     st.subheader(words["chart"])
     colour = style.TOMATO if tomorrow >= today else style.LEAF
     history = (series.iloc[-60:] / 100).rename("price").rename_axis("date").reset_index()
@@ -115,7 +152,7 @@ with right:
              + alt.Chart(ahead.iloc[[1]]).mark_point(color=colour, fill=colour, size=170).encode(x=x, y=y, tooltip=tips))
     st.altair_chart(chart.properties(height=280, background=style.PAPER, padding={"left": 12, "right": 16, "top": 12, "bottom": 12}), width="stretch", theme=None)
 
-    message = (f"SabziMandi: {VEGETABLES[vegetable][name]}, {market}\n{words['sell_today']}: ₹{today / 100:.2f}/kg\n"
+    message = (f"SabziMandi: {called(vegetable)}, {market}\n{words['sell_today']}: ₹{today / 100:.2f}/kg\n"
                f"{words['sell_next']}: ₹{tomorrow / 100:.2f}/kg\n{prices.TIPS[verdict][language]}" + ("" if live else f"\n({words['sample']})"))
     st.link_button(words["send"], "https://wa.me/?text=" + quote(message), width="stretch")
 

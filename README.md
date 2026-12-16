@@ -10,14 +10,14 @@
 
 ## What it does
 
-- Five vegetables (onion, tomato, potato, cauliflower, brinjal) at four mandis (Lasalgaon, Pune, Nashik, Azadpur).
-- Tap a vegetable by its photo, then a mandi.
-- A live price ticker for all five vegetables: red when the forecast goes up, green when it goes down.
+- Searchable dropdowns for vegetable, state, district and mandi: type "methi" and the list filters. Only the picked mandi's prices are shown.
+- The sample has nine vegetables. With real data, the dropdowns are filled from what data.gov.in returns.
+- A moving price strip for the common vegetables at the picked mandi: red when the forecast goes up, green when it goes down.
 - Today's modal price and tomorrow's forecast, in rupees per kg.
 - A tip: **wait** if the forecast rises 2% or more, **sell today** if it falls 2% or more, otherwise sell today because little changes.
 - A 60-day price chart.
 - A mandi parchi (slip): enter how many quintals you have and see the money today, tomorrow, and the difference.
-- One button that compares all four mandis, with a reminder that transport cost is extra.
+- A note in English, Hindi and Marathi that the forecast is only a guess.
 - Send the result to WhatsApp.
 
 ## Run it
@@ -43,7 +43,7 @@ Put it in a file named `.env` next to `app.py`, which git ignores:
 DATA_GOV_IN_API_KEY=your-key
 ```
 
-If the API is down or has too few recent days for a mandi, the app falls back to the sample and says so. The live path has not yet been tried with a real key.
+If the API is down, the app falls back to the sample and says so. If a mandi has too few recent days and is not in the sample, it says prices are not available. No real records have come through yet, so the live path is untested against real data.
 
 ## The forecast
 
