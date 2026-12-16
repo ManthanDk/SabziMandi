@@ -1,0 +1,15 @@
+[theme]
+base = "light"
+primaryColor = "#f28c28"
+backgroundColor = "#f5ebdc"
+secondaryBackgroundColor = "#fffaf0"
+textColor = "#4a3426"
+font = "Mukta:https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&display=swap"
+headingFont = "'Baloo 2':https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap"
+baseRadius = "medium"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
